@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import { CATALOG, type Equipment } from './catalog'
 
 /**
  * Types d'exercice :
@@ -34,6 +35,15 @@ export interface Exercise {
   muscle: string
   kind: ExerciseKind
   archived?: boolean
+  /** Matériel indispensable (vide = poids du corps) */
+  equipment?: Equipment[]
+  /** Démo (photos) dans public/demos/<demo>/ */
+  demo?: string
+  /** Proposé par le générateur de séances */
+  gen?: boolean
+  impact?: boolean
+  compound?: boolean
+  plan?: [number, string]
 }
 
 export interface WorkoutSet {
@@ -105,44 +115,6 @@ db.version(1).stores({
 })
 
 // ——— Programme de départ (programme-muscu-flo.pdf) ———
-
-const EX: [number, string, string, ExerciseKind][] = [
-  [1, 'Pompes sur poignées', 'Pectoraux', 'reps'],
-  [2, 'Développé couché haltères', 'Pectoraux', 'weight'],
-  [3, 'Développé militaire haltères', 'Épaules', 'weight'],
-  [4, 'Élévations latérales', 'Épaules', 'weight'],
-  [5, 'Écarté couché haltères', 'Pectoraux', 'weight'],
-  [6, 'Extensions triceps au-dessus de la tête', 'Bras', 'weight'],
-  [7, 'Dips sur le bench', 'Bras', 'reps'],
-  [8, 'Planche', 'Abdos', 'time'],
-  [9, 'Planche latérale', 'Abdos', 'time'],
-  [10, 'Mountain climbers', 'Abdos', 'time'],
-  [11, 'Squats gobelet', 'Jambes', 'weight'],
-  [12, 'Fentes bulgares', 'Jambes', 'weight'],
-  [13, 'Step-ups sur bench', 'Jambes', 'weight'],
-  [14, 'Wall sit (chaise)', 'Jambes', 'time'],
-  [15, 'Mollets debout', 'Jambes', 'weight'],
-  [16, 'HIIT', 'Cardio', 'time'],
-  [17, 'Tractions prise écartée', 'Dos', 'reps'],
-  [18, 'Tractions prise normale', 'Dos', 'reps'],
-  [19, 'Rowing haltère un bras', 'Dos', 'weight'],
-  [20, 'Rowing haltères buste penché', 'Dos', 'weight'],
-  [21, 'Curl biceps haltères', 'Bras', 'weight'],
-  [22, 'Curl marteau', 'Bras', 'weight'],
-  [23, 'Oiseau / rear delt', 'Épaules', 'weight'],
-  [24, 'Relevés de jambes à la barre', 'Abdos', 'reps'],
-  [25, 'Crunch', 'Abdos', 'reps'],
-  [26, 'Gainage dynamique (bras alternés)', 'Abdos', 'time'],
-  [27, 'Soulevé de terre roumain haltères', 'Jambes', 'weight'],
-  [28, 'Hip thrust / pont fessier 1 jambe', 'Fessiers', 'weight'],
-  [29, 'Fentes marchées haltères', 'Jambes', 'weight'],
-  [30, 'Soulevé de terre une jambe', 'Fessiers', 'weight'],
-  [31, 'Pompes', 'Pectoraux', 'reps'],
-  [32, 'Tractions (prises alternées)', 'Dos', 'reps'],
-  [33, 'Gainage complet', 'Abdos', 'time'],
-  [34, 'Escalade', 'Autre', 'time'],
-  [35, 'Marche / rando', 'Cardio', 'cardio'],
-]
 
 const it = (exerciseId: number, sets: number, target?: string, note?: string): TemplateItem => ({
   exerciseId,
@@ -236,8 +208,34 @@ const TEMPLATES: Template[] = [
   },
 ]
 
+// v2 : matériel, démos et nouveaux exercices pour le générateur
+db.version(2)
+  .stores({})
+  .upgrade(async (tx) => {
+    const table = tx.table<Exercise, number>('exercises')
+    for (const c of CATALOG) {
+      const { id, ...data } = c
+      const existing = await table.get(id)
+      if (existing && existing.name === c.name) {
+        await table.update(id, {
+          equipment: c.equipment,
+          demo: c.demo,
+          gen: c.gen,
+          impact: c.impact,
+          compound: c.compound,
+          plan: c.plan,
+        })
+      } else if (!existing) {
+        await table.add({ ...data, id })
+      } else {
+        // L'identifiant est pris par un exercice créé à la main : on ajoute sans identifiant fixe
+        await table.add(data)
+      }
+    }
+  })
+
 db.on('populate', (tx) => {
-  tx.table('exercises').bulkAdd(EX.map(([id, name, muscle, kind]) => ({ id, name, muscle, kind })))
+  tx.table('exercises').bulkAdd(CATALOG.map((c) => ({ ...c })))
   tx.table('templates').bulkAdd(TEMPLATES)
 })
 

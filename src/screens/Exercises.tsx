@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db, KIND_LABELS, MUSCLES, type Exercise, type ExerciseKind } from '../db'
 import { Sheet } from '../components/ui'
+import { DemoLoop, DemoThumb } from '../components/Demo'
+import { EQUIPMENT, videoSearchUrl, type Equipment } from '../catalog'
 
 export function ExerciseForm({
   initial,
@@ -15,6 +17,8 @@ export function ExerciseForm({
   const [name, setName] = useState(initial.name)
   const [muscle, setMuscle] = useState(initial.muscle)
   const [kind, setKind] = useState<ExerciseKind>(initial.kind)
+  const [equipment, setEquipment] = useState<Equipment[]>(initial.equipment ?? [])
+  const [gen, setGen] = useState(initial.gen ?? true)
   const isNew = initial.id === undefined
 
   const used = useLiveQuery(async () => {
@@ -29,8 +33,8 @@ export function ExerciseForm({
     const clean = name.trim()
     if (!clean) return
     let id = initial.id
-    if (isNew) id = await db.exercises.add({ name: clean, muscle, kind })
-    else await db.exercises.update(id!, { name: clean, muscle, kind })
+    if (isNew) id = (await db.exercises.add({ name: clean, muscle, kind, equipment, gen })) as number
+    else await db.exercises.update(id!, { name: clean, muscle, kind, equipment, gen })
     onSaved?.(id!)
     onClose()
   }
@@ -52,6 +56,12 @@ export function ExerciseForm({
   return (
     <Sheet title={isNew ? 'Nouvel exercice' : "Modifier l'exercice"} onClose={onClose}>
       <div className="stack" style={{ paddingTop: 8 }}>
+        {initial.demo && <DemoLoop demo={initial.demo} height={200} />}
+        {!isNew && (
+          <a className="btn block" href={videoSearchUrl(initial.name)} target="_blank" rel="noreferrer" style={{ textAlign: 'center', textDecoration: 'none' }}>
+            ▶ Voir des vidéos sur YouTube
+          </a>
+        )}
         <div>
           <label className="label">Nom</label>
           <input
@@ -89,6 +99,24 @@ export function ExerciseForm({
             </div>
           )}
         </div>
+        <div>
+          <label className="label">Matériel nécessaire</label>
+          <div className="chips" style={{ flexWrap: 'wrap', paddingTop: 0 }}>
+            {(Object.keys(EQUIPMENT) as Equipment[]).map((q) => (
+              <button
+                key={q}
+                className={`chip ${equipment.includes(q) ? 'on' : ''}`}
+                onClick={() => setEquipment(equipment.includes(q) ? equipment.filter((x) => x !== q) : [...equipment, q])}
+              >
+                {EQUIPMENT[q]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="row between">
+          <span>Proposer dans le générateur</span>
+          <input type="checkbox" checked={gen} onChange={(e) => setGen(e.target.checked)} style={{ width: 22, height: 22 }} />
+        </label>
         <button className="btn primary block" onClick={save} disabled={!name.trim()}>
           Enregistrer
         </button>
@@ -146,6 +174,7 @@ export function ExercisesScreen() {
             <div className="card" style={{ padding: '0 14px' }}>
               {groups.get(m)!.map((e) => (
                 <button key={e.id} className="list-item" onClick={() => setEditing(e)}>
+                  {e.demo ? <DemoThumb demo={e.demo} /> : <span className="demo-thumb" />}
                   <span className="grow">{e.name}</span>
                   <span className="small muted">{KIND_LABELS[e.kind]}</span>
                 </button>

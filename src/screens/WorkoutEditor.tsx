@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db, type Entry, type Exercise, type Workout, type WorkoutSet } from '../db'
 import { ExercisePicker } from '../components/ExercisePicker'
+import { DemoSheet, DemoThumb } from '../components/Demo'
 import { DurationField, NumField } from '../components/fields'
 import { useNow } from '../components/ui'
 import { rest } from '../rest'
@@ -34,6 +35,7 @@ export function WorkoutEditor({
   const [w, setW] = useState<Workout>(initial)
   const [picking, setPicking] = useState(false)
   const [menuFor, setMenuFor] = useState<number | null>(null)
+  const [demoFor, setDemoFor] = useState<Exercise | null>(null)
   const exercises = useLiveQuery(() => db.exercises.toArray(), [])
   const history = useLiveQuery(() => db.workouts.toArray(), [])
   const exById = useMemo(() => exerciseMap(exercises), [exercises])
@@ -183,7 +185,13 @@ export function WorkoutEditor({
             <div className="card" key={`${e.exerciseId}-${i}`}>
               <div className="entry-head">
                 <div className="grow">
-                  <div className="entry-name">{ex.name}</div>
+                  <button className="name-btn" onClick={() => setDemoFor(ex)} aria-label={`Voir la démo : ${ex.name}`}>
+                    {ex.demo && <DemoThumb demo={ex.demo} />}
+                    <span>
+                      <span className="entry-name">{ex.name}</span>{' '}
+                      <span className="play">▶ démo</span>
+                    </span>
+                  </button>
                   {(e.target || e.note) && (
                     <div className="prev" style={{ color: 'var(--accent)' }}>
                       {e.target && `Objectif ${planned} × ${e.target}`}
@@ -253,6 +261,7 @@ export function WorkoutEditor({
         </button>
       )}
 
+      {demoFor && <DemoSheet ex={demoFor} onClose={() => setDemoFor(null)} />}
       {picking && (
         <ExercisePicker
           multiple

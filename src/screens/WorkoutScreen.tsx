@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db, type Template } from '../db'
 import { WorkoutEditor } from './WorkoutEditor'
+import { GeneratorScreen } from './Generator'
 import { exerciseMap, fmtDate, weekStart } from '../utils'
 import { startWorkout } from '../workout'
 
@@ -27,6 +28,7 @@ function StartPage() {
     [],
   )
   const [busy, setBusy] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const exById = exerciseMap(exercises)
   const today = new Date().getDay()
 
@@ -51,6 +53,8 @@ function StartPage() {
       .map((i) => exById.get(i.exerciseId)?.name)
       .filter(Boolean)
       .join(' · ')
+
+  if (generating) return <GeneratorScreen onBack={() => setGenerating(false)} />
 
   return (
     <>
@@ -89,6 +93,14 @@ function StartPage() {
           </div>
         </div>
       )}
+
+      <button className="card list-item" style={{ display: 'flex', padding: 14, marginTop: 10, borderBottom: '1px solid var(--border)' }} onClick={() => setGenerating(true)}>
+        <span className="grow">
+          <div style={{ fontWeight: 600 }}>Générer une séance différente</div>
+          <div className="small muted" style={{ marginTop: 2 }}>Selon tes muscles du jour, ton matériel et le temps dispo</div>
+        </span>
+        <span className="muted">›</span>
+      </button>
 
       <div className="section-title">Toutes les séances</div>
       {sorted

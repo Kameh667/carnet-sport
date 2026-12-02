@@ -17,3 +17,8 @@ npm run build
 ```
 
 Déploiement automatique sur GitHub Pages à chaque push sur `main` (`.github/workflows/deploy.yml`).
+
+## Crédits
+
+Photos de démonstration des exercices : [free-exercise-db](https://github.com/yuhonas/free-exercise-db)
+(domaine public, Unlicense), redimensionnées dans `public/demos/`.
