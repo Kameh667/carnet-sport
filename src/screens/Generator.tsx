@@ -65,19 +65,18 @@ export function GeneratorScreen({ onBack }: { onBack: () => void }) {
                 <span>
                   <div style={{ fontWeight: 600 }}>{ex.name}</div>
                   <div className="small muted">
-                    {ex.muscle} · {it.sets} × {it.target}
+                    {it.rest !== undefined ? `${it.sets} tours × ${it.target}` : `${ex.muscle} · ${it.sets} × ${it.target}`}
                   </div>
+                  {it.note && <div className="small" style={{ color: 'var(--accent)' }}>{it.note}</div>}
                 </span>
               </button>
-              {ex.id !== 16 && (
-                <button
-                  className="icon-btn"
-                  aria-label="Changer d'exercice"
-                  onClick={() => setResult(swapItem(result, i, exercises, history, prefs))}
-                >
-                  ↻
-                </button>
-              )}
+              <button
+                className="icon-btn"
+                aria-label="Changer d'exercice"
+                onClick={() => setResult(swapItem(result, i, exercises, history, prefs))}
+              >
+                ↻
+              </button>
               <button
                 className="icon-btn"
                 aria-label="Retirer"
@@ -186,7 +185,7 @@ export function GeneratorScreen({ onBack }: { onBack: () => void }) {
           />
         </label>
         <label className="row between">
-          <span>Finir par un HIIT (~10 min)</span>
+          <span>Finir par un circuit HIIT (~12 min)</span>
           <input
             type="checkbox"
             checked={prefs.hiit}

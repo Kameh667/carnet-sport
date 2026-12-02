@@ -82,7 +82,7 @@ export function WorkoutEditor({
     const s = w.entries[i].sets[j]
     if (!s.done && !isSetFilled(ex.kind, s)) return
     updateSet(i, j, { done: !s.done })
-    if (!s.done && mode === 'live') rest.start()
+    if (!s.done && mode === 'live') rest.start(w.entries[i].rest)
   }
 
   const addSet = (i: number) =>

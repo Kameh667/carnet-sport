@@ -64,8 +64,9 @@ export function StatsScreen() {
 
   const weekly = useMemo(() => {
     const now = weekStart(Date.now())
-    const rows = Array.from({ length: 12 }, (_, i) => {
-      const ws = now - (11 - i) * WEEK_MS
+    const rows = Array.from({ length: 16 }, (_, i) => {
+      // weekStart à chaque fois : une semaine ne fait pas toujours 7 × 24 h (changement d'heure)
+      const ws = weekStart(now - (15 - i) * WEEK_MS + 12 * 3600 * 1000)
       return { ws, label: fmtDate(ws, { day: 'numeric', month: 'short' }), n: 0 }
     })
     for (const w of finished) {
@@ -79,11 +80,12 @@ export function StatsScreen() {
     // Semaines consécutives avec au moins une séance (la semaine en cours ne casse pas la série)
     const weeks = new Set(finished.map((w) => weekStart(w.start)))
     let ws = weekStart(Date.now())
-    if (!weeks.has(ws)) ws -= WEEK_MS
+    const prevWeek = (t: number) => weekStart(t - 24 * 3600 * 1000)
+    if (!weeks.has(ws)) ws = prevWeek(ws)
     let n = 0
     while (weeks.has(ws)) {
       n++
-      ws -= WEEK_MS
+      ws = prevWeek(ws)
     }
     return n
   }, [finished])
@@ -184,7 +186,7 @@ export function StatsScreen() {
           <ResponsiveContainer>
             <BarChart data={weekly} margin={{ top: 8, right: 4, left: -24, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke={GRID} />
-              <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} interval={2} />
+              <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} interval={3} />
               <YAxis allowDecimals={false} tick={AXIS} tickLine={false} axisLine={false} domain={[0, Math.max(goal, 1)]} />
               <ReferenceLine y={goal} stroke="#9aa1ad" strokeDasharray="4 4" />
               <Tooltip

@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import { CATALOG, type Equipment } from './catalog'
 
 /**
@@ -44,6 +44,7 @@ export interface Exercise {
   impact?: boolean
   compound?: boolean
   plan?: [number, string]
+  hiit?: boolean
 }
 
 export interface WorkoutSet {
@@ -62,6 +63,8 @@ export interface Entry {
   /** Objectif affiché, ex. "12-15", "max", "45 s" */
   target?: string
   note?: string
+  /** Repos spécifique en secondes (ex. 30 s en HIIT) */
+  rest?: number
 }
 
 export interface Workout {
@@ -81,6 +84,7 @@ export interface TemplateItem {
   sets: number
   target?: string
   note?: string
+  rest?: number
 }
 
 export interface Template {
@@ -116,12 +120,42 @@ db.version(1).stores({
 
 // ——— Programme de départ (programme-muscu-flo.pdf) ———
 
-const it = (exerciseId: number, sets: number, target?: string, note?: string): TemplateItem => ({
+const it = (exerciseId: number, sets: number, target?: string, note?: string, rest?: number): TemplateItem => ({
   exerciseId,
   sets,
   target,
   note,
+  rest,
 })
+
+/** Circuits HIIT du programme (noms des exercices du catalogue) */
+const HIIT_MONDAY: [string, string?][] = [
+  ['High knees (montées de genoux)', 'HIIT — 30 s effort / 30 s repos, enchaîne les 4 exos, 3 tours'],
+  ['Mountain climbers'],
+  ['Burpees sans saut'],
+  ['Squats rapides (poids du corps)'],
+]
+const HIIT_WEDNESDAY: [string, string?][] = [
+  ['Squats rapides (poids du corps)', 'HIIT — 40 s effort / 20 s repos, enchaîne les 4 exos, 3 tours'],
+  ['Pompes explosives', 'Genoux au sol si besoin'],
+  ['Fentes sautées', 'Légères, seulement si les genoux ne tirent pas'],
+  ['Planche jacks (gainage sauté)'],
+]
+const HIIT_SPECS: Record<number, { moves: [string, string?][]; target: string; rest: number }> = {
+  1: { moves: HIIT_MONDAY, target: '30 s', rest: 30 },
+  3: { moves: HIIT_WEDNESDAY, target: '40 s', rest: 20 },
+}
+
+function hiitItems(day: number, idByName: (name: string) => number | undefined): TemplateItem[] {
+  const spec = HIIT_SPECS[day]
+  if (!spec) return []
+  return spec.moves.flatMap(([name, note]) => {
+    const id = idByName(name)
+    return id === undefined ? [] : [it(id, 3, spec.target, note, spec.rest)]
+  })
+}
+
+const catalogId = (name: string) => CATALOG.find((c) => c.name === name)?.id
 
 const TEMPLATES: Template[] = [
   {
@@ -153,7 +187,7 @@ const TEMPLATES: Template[] = [
       it(13, 3, '12/jambe', 'Contrôlé'),
       it(14, 3, '45-60 s'),
       it(15, 4, '20'),
-      it(16, 1, '10-12 min', '30 s effort / 30 s repos × 8–10 tours'),
+      ...hiitItems(1, catalogId),
     ],
   },
   {
@@ -187,7 +221,7 @@ const TEMPLATES: Template[] = [
       it(14, 2, 'max'),
       it(31, 3, 'max'),
       it(19, 3, '12/bras'),
-      it(16, 1, '12-15 min', 'Circuit 40 s / 20 s × 3–4 tours'),
+      ...hiitItems(3, catalogId),
     ],
   },
   {
@@ -208,30 +242,56 @@ const TEMPLATES: Template[] = [
   },
 ]
 
-// v2 : matériel, démos et nouveaux exercices pour le générateur
-db.version(2)
+/**
+ * Synchronise le catalogue intégré avec la base, sans toucher aux exercices créés à la main
+ * ni à l'historique. Les exercices sont reconnus par leur nom.
+ */
+async function syncCatalog(tx: Transaction) {
+  const table = tx.table<Exercise, number>('exercises')
+  const all = await table.toArray()
+  const byName = new Map(all.map((x) => [x.name, x]))
+  const usedIds = new Set(all.map((x) => x.id))
+  for (const c of CATALOG) {
+    const { id, ...data } = c
+    const existing = byName.get(c.name)
+    if (existing) {
+      await table.update(existing.id!, {
+        equipment: c.equipment,
+        demo: c.demo,
+        gen: c.gen,
+        impact: c.impact,
+        compound: c.compound,
+        plan: c.plan,
+        hiit: c.hiit,
+      })
+    } else if (!usedIds.has(id)) {
+      await table.add({ ...data, id })
+      usedIds.add(id)
+    } else {
+      await table.add(data)
+    }
+  }
+}
+
+// v2 : matériel, démos et exercices du générateur · v3 : exercices de HIIT
+db.version(2).stores({}).upgrade(syncCatalog)
+db.version(3)
   .stores({})
   .upgrade(async (tx) => {
-    const table = tx.table<Exercise, number>('exercises')
-    for (const c of CATALOG) {
-      const { id, ...data } = c
-      const existing = await table.get(id)
-      if (existing && existing.name === c.name) {
-        await table.update(id, {
-          equipment: c.equipment,
-          demo: c.demo,
-          gen: c.gen,
-          impact: c.impact,
-          compound: c.compound,
-          plan: c.plan,
-        })
-      } else if (!existing) {
-        await table.add({ ...data, id })
-      } else {
-        // L'identifiant est pris par un exercice créé à la main : on ajoute sans identifiant fixe
-        await table.add(data)
-      }
-    }
+    await syncCatalog(tx)
+    // Le bloc « HIIT » des séances du lundi et du mercredi devient un vrai circuit d'exercices
+    const exercises = await tx.table<Exercise, number>('exercises').toArray()
+    const idByName = (name: string) => exercises.find((x) => x.name === name)?.id
+    const hiit = exercises.find((x) => x.name === 'HIIT')
+    if (!hiit) return
+    await tx
+      .table<Template, number>('templates')
+      .toCollection()
+      .modify((t) => {
+        const i = t.items.findIndex((x) => x.exerciseId === hiit.id)
+        if (i < 0 || t.day === undefined || !HIIT_SPECS[t.day]) return
+        t.items.splice(i, 1, ...hiitItems(t.day, idByName))
+      })
   })
 
 db.on('populate', (tx) => {
@@ -304,4 +364,66 @@ export async function importBackup(data: unknown): Promise<void> {
     await db.templates.bulkAdd(b.templates!)
     await db.weights.bulkAdd(b.weights ?? [])
   })
+}
+
+/** Historique importé d'un tableur : exercices désignés par leur nom. */
+export interface HistoryFile {
+  app: 'carnet-sport-history'
+  version: 1
+  workouts: {
+    name: string
+    day?: number
+    start: number
+    end: number
+    note?: string
+    entries: { exercise: string; sets: WorkoutSet[] }[]
+  }[]
+}
+
+export function isHistoryFile(data: unknown): data is HistoryFile {
+  const h = data as Partial<HistoryFile>
+  return !!h && h.app === 'carnet-sport-history' && Array.isArray(h.workouts)
+}
+
+/**
+ * Ajoute les séances d'un historique sans rien effacer.
+ * Une séance déjà présente le même jour (même séance type ou même nom) est ignorée.
+ */
+export async function importHistory(h: HistoryFile): Promise<{ added: number; skipped: number }> {
+  let added = 0
+  let skipped = 0
+  await db.transaction('rw', [db.exercises, db.workouts, db.templates], async () => {
+    const exercises = await db.exercises.toArray()
+    const templates = await db.templates.toArray()
+    const existing = await db.workouts.toArray()
+    const dayKey = (ts: number) => new Date(ts).toDateString()
+    const idByName = new Map(exercises.map((e) => [e.name, e.id!]))
+    for (const w of h.workouts) {
+      const templateId = templates.find((t) => t.day === w.day && t.name === w.name)?.id
+        ?? templates.find((t) => t.day === w.day)?.id
+      const dup = existing.some(
+        (x) =>
+          dayKey(x.start) === dayKey(w.start) &&
+          ((templateId !== undefined && x.templateId === templateId) || x.name === w.name),
+      )
+      if (dup) {
+        skipped++
+        continue
+      }
+      const entries: Entry[] = []
+      for (const e of w.entries) {
+        let id = idByName.get(e.exercise)
+        if (id === undefined) {
+          // Exercice inconnu : créé pour ne rien perdre
+          const kind: ExerciseKind = e.sets.some((s) => s.duration) ? 'time' : e.sets.some((s) => s.weight) ? 'weight' : 'reps'
+          id = (await db.exercises.add({ name: e.exercise, muscle: 'Autre', kind })) as number
+          idByName.set(e.exercise, id)
+        }
+        entries.push({ exerciseId: id, sets: e.sets.map((s) => ({ ...s, done: true })) })
+      }
+      await db.workouts.add({ name: w.name, start: w.start, end: w.end, note: w.note, entries, templateId })
+      added++
+    }
+  })
+  return { added, skipped }
 }

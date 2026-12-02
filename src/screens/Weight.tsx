@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { db } from '../db'
 import { NumField } from '../components/fields'
+import { HealthImport } from '../components/HealthImport'
 import { fmtDate, fmtNum } from '../utils'
 import { ACCENT, AXIS, ChartTooltip, GRID } from './Stats'
 
@@ -63,6 +64,8 @@ export function WeightScreen() {
           </button>
         </div>
       </div>
+
+      <HealthImport />
 
       {weights.length > 0 && (
         <>

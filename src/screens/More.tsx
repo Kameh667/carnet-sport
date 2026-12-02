@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { exportBackup, importBackup, requestPersistence } from '../db'
+import { exportBackup, importBackup, importHistory, isHistoryFile, requestPersistence } from '../db'
 import { NumField } from '../components/fields'
 import { getDefaultRest, setDefaultRest, setSoundEnabled, soundEnabled } from '../rest'
 import { fmtDate, getWeeklyGoal } from '../utils'
@@ -63,6 +63,13 @@ export function MoreScreen() {
   const doImport = async (f: File) => {
     try {
       const data = JSON.parse(await f.text())
+      if (isHistoryFile(data)) {
+        // Historique de tableur : ajouté aux séances existantes, rien n'est effacé
+        if (!confirm(`Ajouter ${data.workouts.length} séances de ton historique ? Tes données actuelles sont conservées.`)) return
+        const r = await importHistory(data)
+        setMsg(`${r.added} séance(s) ajoutée(s)${r.skipped ? `, ${r.skipped} déjà présente(s) ignorée(s)` : ''}.`)
+        return
+      }
       if (!confirm('Remplacer TOUTES les données de l’appli par celles de ce fichier ?')) return
       await importBackup(data)
       setMsg('Sauvegarde restaurée.')
@@ -145,7 +152,7 @@ export function MoreScreen() {
           Exporter une sauvegarde
         </button>
         <button className="btn block" onClick={() => fileRef.current?.click()}>
-          Restaurer une sauvegarde
+          Restaurer une sauvegarde ou importer un historique
         </button>
         <input
           ref={fileRef}

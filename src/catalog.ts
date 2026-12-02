@@ -26,6 +26,8 @@ export interface CatalogEntry {
   compound?: boolean
   /** Séries × objectif par défaut pour le générateur */
   plan?: [number, string]
+  /** Utilisable dans un circuit HIIT */
+  hiit?: boolean
 }
 
 const e = (
@@ -35,7 +37,7 @@ const e = (
   kind: ExerciseKind,
   equipment: Equipment[],
   demo: string | undefined,
-  opts: Partial<Pick<CatalogEntry, 'gen' | 'impact' | 'compound' | 'plan'>> = {},
+  opts: Partial<Pick<CatalogEntry, 'gen' | 'impact' | 'compound' | 'plan' | 'hiit'>> = {},
 ): CatalogEntry => ({ id, name, muscle, kind, equipment, demo, gen: true, ...opts })
 
 export const CATALOG: CatalogEntry[] = [
@@ -49,7 +51,7 @@ export const CATALOG: CatalogEntry[] = [
   e(7, 'Dips sur le bench', 'Bras', 'reps', ['banc'], 'Bench_Dips', { plan: [3, 'max'] }),
   e(8, 'Planche', 'Abdos', 'time', [], 'Plank', { plan: [3, '45 s'] }),
   e(9, 'Planche latérale', 'Abdos', 'time', [], 'Side_Bridge', { plan: [2, '30 s/côté'] }),
-  e(10, 'Mountain climbers', 'Abdos', 'time', [], 'Mountain_Climbers', { plan: [3, '30 s'] }),
+  e(10, 'Mountain climbers', 'Abdos', 'time', [], 'Mountain_Climbers', { plan: [3, '30 s'], hiit: true }),
   e(11, 'Squats gobelet', 'Jambes', 'weight', ['halteres'], 'Goblet_Squat', { compound: true, plan: [4, '15'] }),
   e(12, 'Fentes bulgares', 'Jambes', 'weight', ['halteres', 'banc'], 'Split_Squat_with_Dumbbells', { compound: true, plan: [3, '12/jambe'] }),
   e(13, 'Step-ups sur bench', 'Jambes', 'weight', ['halteres', 'banc'], 'Dumbbell_Step_Ups', { compound: true, plan: [3, '12/jambe'] }),
@@ -102,7 +104,7 @@ export const CATALOG: CatalogEntry[] = [
   e(58, 'Pont fessier', 'Fessiers', 'weight', [], 'Butt_Lift_Bridge', { plan: [3, '20'] }),
   e(59, 'Kickback fessier (à quatre pattes)', 'Fessiers', 'reps', [], 'Glute_Kickback', { plan: [3, '15/jambe'] }),
   e(60, 'Mollets assis 1 jambe', 'Jambes', 'weight', ['halteres', 'banc'], 'Dumbbell_Seated_One-Leg_Calf_Raise', { plan: [3, '20/jambe'] }),
-  e(61, 'Squat sauté', 'Jambes', 'reps', [], 'Freehand_Jump_Squat', { impact: true, plan: [3, '12'] }),
+  e(61, 'Squat sauté', 'Jambes', 'reps', [], 'Freehand_Jump_Squat', { impact: true, plan: [3, '12'], hiit: true }),
   e(62, 'Relevés de jambes sur banc', 'Abdos', 'reps', ['banc'], 'Flat_Bench_Lying_Leg_Raise', { plan: [3, '15'] }),
   e(63, 'Crunch inversé', 'Abdos', 'reps', [], 'Reverse_Crunch', { plan: [3, '15'] }),
   e(64, 'Russian twist', 'Abdos', 'reps', [], 'Russian_Twist', { plan: [3, '20'] }),
@@ -110,9 +112,16 @@ export const CATALOG: CatalogEntry[] = [
   e(66, 'Dead bug', 'Abdos', 'reps', [], 'Dead_Bug', { plan: [3, '12/côté'] }),
   e(67, 'Ciseaux', 'Abdos', 'time', [], 'Scissor_Kick', { plan: [3, '30 s'] }),
   e(68, 'Hollow hold', 'Abdos', 'time', [], undefined, { plan: [3, '30 s'] }),
-  e(69, 'Burpees sans saut', 'Cardio', 'time', [], undefined, { plan: [4, '30 s'] }),
-  e(70, 'Jumping jacks', 'Cardio', 'time', [], undefined, { impact: true, plan: [4, '30 s'] }),
-  e(71, 'High knees (montées de genoux)', 'Cardio', 'time', [], undefined, { impact: true, plan: [4, '30 s'] }),
+  e(69, 'Burpees sans saut', 'Cardio', 'time', [], undefined, { plan: [4, '30 s'], hiit: true }),
+  e(70, 'Jumping jacks', 'Cardio', 'time', [], undefined, { impact: true, plan: [4, '30 s'], hiit: true }),
+  e(71, 'High knees (montées de genoux)', 'Cardio', 'time', [], undefined, { impact: true, plan: [4, '30 s'], hiit: true }),
+
+  // ——— Circuits HIIT ———
+  e(72, 'Squats rapides (poids du corps)', 'Cardio', 'time', [], 'Bodyweight_Squat', { gen: false, hiit: true, plan: [3, '30 s'] }),
+  e(73, 'Fentes sautées', 'Cardio', 'time', [], 'Scissors_Jump', { gen: false, hiit: true, impact: true, plan: [3, '30 s'] }),
+  e(74, 'Pompes explosives', 'Cardio', 'time', [], 'Plyo_Push-up', { gen: false, hiit: true, plan: [3, '30 s'] }),
+  e(75, 'Planche jacks (gainage sauté)', 'Cardio', 'time', [], undefined, { gen: false, hiit: true, plan: [3, '30 s'] }),
+  e(76, 'Planche dynamique (fesses en l’air)', 'Abdos', 'time', [], 'Butt-Ups', { hiit: true, plan: [3, '30 s'] }),
 ]
 
 export const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]))

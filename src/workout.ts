@@ -5,7 +5,7 @@ import { lastSetsFor, parseTarget } from './utils'
 export function buildEntry(
   exerciseId: number,
   history: Workout[],
-  planned?: { sets: number; target?: string; note?: string },
+  planned?: { sets: number; target?: string; note?: string; rest?: number },
   markDone = false,
 ): Entry {
   const last = lastSetsFor(history, exerciseId)
@@ -30,7 +30,7 @@ export function buildEntry(
       })
     }
   }
-  return { exerciseId, sets, target: planned?.target, note: planned?.note }
+  return { exerciseId, sets, target: planned?.target, note: planned?.note, rest: planned?.rest }
 }
 
 export async function startWorkout(template?: Template): Promise<number> {

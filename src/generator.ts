@@ -43,7 +43,9 @@ export function savePrefs(p: GenPrefs) {
   localStorage.setItem(KEY, JSON.stringify(p))
 }
 
-const HIIT_ID = 16
+const HIIT_MINUTES = 12
+const HIIT_MOVES = 4
+const HIIT_ROUNDS = 3
 const DAY = 24 * 3600 * 1000
 
 export function defaultPlan(ex: Exercise): [number, string] {
@@ -83,19 +85,43 @@ function score(e: Exercise, lastDone: Map<number, number>, now: number): number 
   return Math.random() + freshness
 }
 
-const ORDER = (e: Exercise) =>
-  e.muscle === 'Cardio' ? 3 : e.muscle === 'Abdos' ? 2 : e.compound ? 0 : 1
+/** Des plus gros muscles aux plus petits */
+const MUSCLE_RANK: Record<string, number> = {
+  Jambes: 0,
+  Fessiers: 1,
+  Dos: 2,
+  Pectoraux: 3,
+  Épaules: 4,
+  Bras: 5,
+}
+
+/**
+ * Ordre d'une séance logique :
+ * 1. poly-articulaires (les plus exigeants, quand tu es frais), gros muscles d'abord
+ * 2. isolation, gros muscles d'abord
+ * 3. abdos / gainage
+ * 4. cardio
+ */
+function orderKey(e: Exercise): [number, number] {
+  const tier = e.muscle === 'Cardio' ? 3 : e.muscle === 'Abdos' ? 2 : e.compound ? 0 : 1
+  return [tier, MUSCLE_RANK[e.muscle] ?? 6]
+}
 
 /** Nombre d'exercices pour la durée voulue (~6,5 min par exercice, échauffement compris). */
 export function exerciseCount(p: GenPrefs): number {
-  const minutes = p.duration - 6 - (p.hiit ? 12 : 0)
+  const minutes = p.duration - 6 - (p.hiit ? HIIT_MINUTES : 0)
   return Math.max(3, Math.min(10, Math.round(minutes / 6.5)))
 }
 
 export function generate(exercises: Exercise[], history: Workout[], p: GenPrefs): Template {
   const now = Date.now()
   const lastDone = lastDoneMap(history)
-  const pool = eligible(exercises, p).map((e) => ({ e, s: score(e, lastDone, now) }))
+  // Le circuit HIIT est choisi à part : ses exercices ne servent pas dans le corps de séance
+  const hiitMoves = p.hiit ? pickHiit(exercises, lastDone, p, now) : []
+  const hiitIds = new Set(hiitMoves.map((e) => e.id))
+  const pool = eligible(exercises, p)
+    .filter((e) => !hiitIds.has(e.id))
+    .map((e) => ({ e, s: score(e, lastDone, now) }))
   const n = exerciseCount(p)
 
   // Répartition équilibrée : tour à tour sur chaque groupe, le poly-articulaire d'abord
@@ -127,21 +153,27 @@ export function generate(exercises: Exercise[], history: Workout[], p: GenPrefs)
     round++
   }
 
-  picked.sort((a, b) => ORDER(a) - ORDER(b))
+  picked.sort((a, b) => {
+    const [ta, ma] = orderKey(a)
+    const [tb, mb] = orderKey(b)
+    return ta - tb || ma - mb
+  })
   const items: TemplateItem[] = picked.map((e) => {
     const [sets, target] = defaultPlan(e)
     return { exerciseId: e.id!, sets, target }
   })
-  if (p.hiit && exercises.some((e) => e.id === HIIT_ID)) {
+  hiitMoves.forEach((e, i) => {
     items.push({
-      exerciseId: HIIT_ID,
-      sets: 1,
-      target: '10-12 min',
-      note: p.kneeFriendly
-        ? '30 s / 30 s : mountain climbers, burpees sans saut, squats rapides'
-        : '30 s / 30 s : high knees, mountain climbers, burpees, squats sautés',
+      exerciseId: e.id!,
+      sets: HIIT_ROUNDS,
+      target: '30 s',
+      rest: 30,
+      note:
+        i === 0
+          ? `HIIT — enchaîne les ${hiitMoves.length} exos (30 s effort / 30 s repos), ${HIIT_ROUNDS} tours`
+          : `HIIT ${i + 1}/${hiitMoves.length}`,
     })
-  }
+  })
 
   const label = PRESETS.find(
     (x) => x.muscles.length === p.muscles.length && x.muscles.every((m) => p.muscles.includes(m)),
@@ -151,6 +183,22 @@ export function generate(exercises: Exercise[], history: Workout[], p: GenPrefs)
     note: `Générée pour ~${p.duration} min · repos 45–90 s · tempo lent en descente`,
     items,
   }
+}
+
+/** Choisit les exercices du circuit HIIT (sans sauts si on ménage les genoux). */
+function pickHiit(exercises: Exercise[], lastDone: Map<number, number>, p: GenPrefs, now: number): Exercise[] {
+  return exercises
+    .filter(
+      (e) =>
+        e.hiit &&
+        !e.archived &&
+        !(p.kneeFriendly && e.impact) &&
+        (e.equipment ?? []).every((q) => p.equipment.includes(q)),
+    )
+    .map((e) => ({ e, s: score(e, lastDone, now) }))
+    .sort((a, b) => b.s - a.s)
+    .slice(0, HIIT_MOVES)
+    .map((x) => x.e)
 }
 
 /** Remplace un exercice par un autre du même groupe, non présent dans la séance. */
@@ -166,6 +214,14 @@ export function swapItem(
   const inUse = new Set(t.items.map((i) => i.exerciseId))
   const lastDone = lastDoneMap(history)
   const now = Date.now()
+  const item = t.items[index]
+  if (item.rest !== undefined && current.hiit) {
+    // Exercice du circuit HIIT : on le remplace par un autre mouvement de HIIT
+    const next = pickHiit(exercises, lastDone, p, now).find((e) => !inUse.has(e.id!))
+      ?? exercises.find((e) => e.hiit && !inUse.has(e.id!) && !(p.kneeFriendly && e.impact))
+    if (!next) return t
+    return { ...t, items: t.items.map((it, i) => (i === index ? { ...it, exerciseId: next.id! } : it)) }
+  }
   const options = eligible(exercises, { ...p, muscles: [current.muscle] })
     .filter((e) => !inUse.has(e.id!))
     .map((e) => ({ e, s: score(e, lastDone, now) }))
